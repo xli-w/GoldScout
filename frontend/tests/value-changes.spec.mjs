@@ -70,6 +70,8 @@ test("explains the real synthetic replay without a mocked snapshot", async ({ pa
   await expect(changes).toContainText("Unexplained remainder£100.00");
   await expect(changes).toContainText("2 incomplete valuation points");
   await changes.getByText("Supporting recorded activity (2)").click();
+  await changes.getByText("Source details").first().click();
+  await changes.getByText("Source details").last().click();
   await expect(changes).toContainText("Synthetic contribution receipt");
   await expect(changes).toContainText("Synthetic interest statement");
 });
@@ -124,6 +126,9 @@ test("saved review checkpoint anchors the next evidence-linked change comparison
   await page.goto("/investment?view=history");
 
   const review = page.getByRole("region", { name: "Review continuity" });
+  await expect(page.getByRole("region", { name: "Changes between recorded values" })
+    .getByRole("region", { name: "Review continuity" })).toBeVisible();
+  await expect(review).toContainText("date, not a frozen value");
   await expect(review).toContainText("No comparison point is saved in this browser yet");
   await review.getByRole("button", { name: "Save this value for the next comparison" }).click();
   await expect(review).toContainText("journal revision");

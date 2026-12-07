@@ -26,3 +26,8 @@ test("old evidence and tool bookmarks open their corresponding views", () => {
   assert.equal(portfolioFragmentView("#investment-overview"), "overview");
   assert.equal(portfolioFragmentView("#unrecognised"), null);
 });
+
+test("history section links select the History view", () => {
+  for (const hash of ["#history-changes", "#history-performance", "#history-performance-limitations", "#history-records"])
+    assert.equal(portfolioFragmentView(hash), "history");
+});

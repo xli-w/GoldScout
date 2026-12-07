@@ -112,7 +112,13 @@ portfolio and does not fetch provider balances; if the snapshot is unavailable,
 the page offers a retry. Historical performance limitations are summarized
 with their details in **History and insights**, alongside the value comparison,
 money-added and gain figures, holdings, performance, cash evidence and journal
-records. Saved goals appear only when configured. **Tools** contains optional
+records. History groups its comparison, performance and evidence sections with
+links between them. The browser-local saved comparison point is beside the
+comparison selector; it saves a date, not a frozen value. Performance shows its
+starting date and separates GBP gain from flow-adjusted percentage return.
+Growth history states its display limits and exposes incomplete points and
+source details without reconstructing missing evidence. Saved goals appear only
+when configured. **Tools** contains optional
 checks, public context, backup and the separate eToro view. Existing portfolio
 section bookmarks open their corresponding view. Opening Tools does not collect
 provider data or start a backup. Backup controls load only when opened; closing

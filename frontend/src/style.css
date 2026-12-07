@@ -460,6 +460,11 @@ tbody tr:hover { background: #182b21; }
 .portfolio-view-nav a { min-height: 40px; padding: 10px 12px; border-bottom: 2px solid transparent; color: var(--muted); }
 .portfolio-view-nav a[aria-current="page"] { border-color: var(--green); color: var(--green); font-weight: 600; }
 .portfolio-view-nav a:hover { color: var(--ink); }
+.history-navigation { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 16px 0; }
+.history-navigation a { color: var(--green); padding-block: 6px; }
+.history-section { scroll-margin-top: 20px; }
+.review-checkpoint { margin: 16px 0; padding: 14px; border: 1px solid var(--line); border-radius: 7px; }
+.review-checkpoint h3 { margin-top: 0; }
 .investment-view .metrics.portfolio-overview-metric { grid-template-columns: minmax(0, 1fr); max-width: 520px; }
 .account-review-cycle { margin: 16px 0; padding: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
 .account-review-cycle .review-primary-action {

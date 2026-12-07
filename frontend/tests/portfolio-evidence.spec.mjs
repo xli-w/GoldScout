@@ -263,6 +263,40 @@ test("historical performance detail stays in History, separate from current acti
   await expect(history).toContainText("You can continue to record and review your portfolio");
 });
 
+test("History groups comparison, performance and evidence with working section links", async ({ page }) => {
+  const report = await (await page.request.get("/api/investment/v1/snapshot")).json();
+  report.source_mode = "recorded";
+  report.baseline_as_of = null;
+  report.since_baseline_gain_gbp = null;
+  report.twr_pct = null;
+  report.max_drawdown_pct = null;
+  report.recorded_corrections = [];
+  await page.route("**/api/v1/settings", route => route.fulfill({
+    json: { mode: "recorded", workspace: "investment" },
+  }));
+  await page.route("**/api/investment/v1/snapshot", route => route.fulfill({ json: report }));
+  await page.goto("/investment");
+
+  await page.getByRole("region", { name: "Historical performance note" })
+    .getByRole("link", { name: "Why performance history may be incomplete" }).click();
+  await expect(page).toHaveURL(/#history-performance-limitations$/);
+  await expect(page.getByRole("region", { name: "Performance", exact: true }))
+    .toContainText("Performance has no complete starting value");
+  await expect(page.getByRole("region", { name: "Performance", exact: true }))
+    .toContainText("Performance starting date: Unavailable");
+  const links = page.getByRole("navigation", { name: "History sections" });
+  await links.getByRole("link", { name: "Records and evidence" }).click();
+  await expect(page.locator("#history-records")).toBeVisible();
+  await page.getByText("Investments held", { exact: true }).click();
+  await page.getByRole("link", { name: "View cash observations and savings details" }).click();
+  await expect(page.locator("#investment-accounts")).toHaveAttribute("open", "");
+  await links.getByRole("link", { name: "What changed?" }).click();
+  await expect(page.locator("#history-changes").getByRole("region", { name: "Review continuity" }))
+    .toBeVisible();
+  await page.goto("/investment#investment-performance");
+  await expect(page.locator("#investment-performance")).toHaveAttribute("open", "");
+});
+
 test("a correction keeps cash review actionable when replay shows a match", async ({ page }) => {
   const report = await (await page.request.get("/api/investment/v1/snapshot")).json();
   report.source_mode = "recorded";

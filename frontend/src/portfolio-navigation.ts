@@ -3,6 +3,7 @@ export type PortfolioView = "overview" | "history" | "tools";
 const HISTORY_FRAGMENTS = new Set([
   "#investment-account-summary", "#investment-holdings", "#investment-performance",
   "#investment-roles", "#investment-records", "#investment-corrections", "#investment-accounts",
+  "#history-changes", "#history-performance", "#history-performance-limitations", "#history-records",
 ]);
 const TOOL_FRAGMENTS = new Set([
   "#investment-monitoring", "#investment-awareness", "#investment-etoro", "#investment-backup",

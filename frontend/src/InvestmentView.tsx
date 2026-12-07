@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Decimal from "decimal.js";
 import { RefreshCw, ShieldAlert } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import validate from "./investment-validator-v2.js";
 import { evidenceAge, label, pounds, reviewTimestamp, timestamp } from "./api";
 import { PortfolioAwareness } from "./PortfolioAwareness";
@@ -141,10 +141,15 @@ function CashEvidenceOverview({ data, now }: { data: OpeningSnapshot; now: numbe
           available {timestamp(latest.available_at)}; difference {pounds(latest.difference_gbp, true)}.
         </>}
         {" "}{history?.count ?? 0} differing {history?.count === 1 ? "observation" : "observations"} in current replayed history.
-        {firstDifference && firstDifference !== latestDifference && <> Earliest difference: {pounds(firstDifference.difference_gbp, true)} at {timestamp(firstDifference.timestamp)};
-          source {firstDifference.source}; evidence {firstDifference.evidence}.</>}
-        {latestDifference && <> Latest difference: {pounds(latestDifference.difference_gbp, true)} at {timestamp(latestDifference.timestamp)};
-          source {latestDifference.source}; evidence {latestDifference.evidence}.</>}
+        {firstDifference && firstDifference !== latestDifference && <> Earliest difference: {pounds(firstDifference.difference_gbp, true)} at {timestamp(firstDifference.timestamp)}.</>}
+        {latestDifference && <> Latest difference: {pounds(latestDifference.difference_gbp, true)} at {timestamp(latestDifference.timestamp)}.</>}
+        {latestDifference && <details><summary>Difference source details</summary>
+          {firstDifference && firstDifference !== latestDifference &&
+            <p>Earliest: {firstDifference.timestamp}; available {firstDifference.available_at};
+              source {firstDifference.source}; evidence {firstDifference.evidence}.</p>}
+          <p>Latest: {latestDifference.timestamp}; available {latestDifference.available_at};
+            source {latestDifference.source}; evidence {latestDifference.evidence}.</p>
+        </details>}
       </dd></div>;
     })}</dl>
   </section>;
@@ -215,7 +220,7 @@ function InvestmentNextSteps({ data }: { data: OpeningSnapshot }) {
 function PerformanceLimitations({ data, compact = false }: {
   data: OpeningSnapshot; compact?: boolean;
 }) {
-  const limited = data.recorded_corrections.length > 0 ||
+  const limited = data.recorded_corrections.length > 0 || data.since_baseline_gain_gbp === null ||
     data.baseline_as_of === null || data.twr_pct === null || data.max_drawdown_pct === null;
   if (!limited) return null;
   if (compact) return <section className="history-group performance-limit-note"
@@ -223,20 +228,20 @@ function PerformanceLimitations({ data, compact = false }: {
     <p className="position-note">{data.recorded_corrections.length > 0
       ? <>A correction made historical performance unavailable; no new starting point was created.
         {" "}<NavLink to="/investment?view=history#investment-corrections">Review correction history</NavLink>.
-        {" "}<NavLink to="/investment?view=history#investment-performance">
+        {" "}<NavLink to="/investment?view=history#history-performance-limitations">
           Why performance history may be incomplete
         </NavLink>.</>
       : <>{data.baseline_as_of === null
         ? "Performance needs a complete starting value. Later information cannot fill past gaps."
         : "Some historical performance figures are unavailable."}
-        {" "}<NavLink to="/investment?view=history#investment-performance">
+        {" "}<NavLink to="/investment?view=history#history-performance-limitations">
           Why performance history may be incomplete
         </NavLink>.</>}
     </p>
   </section>;
   const correctionWarnings = data.warnings.filter(warning =>
     warning.startsWith("Historical corrections preserve original evidence"));
-  return <section className="history-group" aria-label="Historical performance limitations">
+  return <section id="history-performance-limitations" className="history-group" aria-label="Historical performance limitations">
     <h2>About past performance</h2>
     {data.recorded_corrections.length > 0
       ? <><p>A correction made past performance unavailable; no new starting point was created.
@@ -277,6 +282,9 @@ function AccountAndHoldingsSummary({ data, now }: { data: OpeningSnapshot; now: 
     aria-label={data.source_mode === "recorded" ? "Recorded investments" : "Accounts and investments"}>
     <h2>{data.source_mode === "recorded" ? "Investments you hold" : "Your accounts and investments"}</h2>
     <p className="position-note">Latest journal entries, not live balances; dates may differ from the valuation.</p>
+    {data.source_mode === "recorded" && <p><NavLink to="/investment?view=history#investment-accounts">
+      View cash observations and savings details
+    </NavLink></p>}
     {data.source_mode === "demo" && <>
     <p className="position-note">Cash checks are separate observations, not balance updates. Neither a check nor a recorded price verifies current holdings or custody.</p>
     <h3>Accounts and cash</h3>
@@ -374,10 +382,11 @@ const ChangeDecimal = Decimal.clone({ precision: 500 });
 export type ValueChangeSelection = { portfolioId: string; sourceMode: OpeningSnapshot["source_mode"];
   timestamp: string; fromLatest: number };
 
-function RecordedValueChanges({ data, selection, onSelect, checkpointTimestamp }: {
+function RecordedValueChanges({ data, selection, onSelect, checkpointTimestamp, checkpointControl }: {
   data: OpeningSnapshot; selection: ValueChangeSelection | null;
   onSelect: (selection: ValueChangeSelection) => void;
   checkpointTimestamp: string | null;
+  checkpointControl: ReactNode;
 }) {
   const selected = selection?.portfolioId === data.portfolio_id && selection.sourceMode === data.source_mode
     ? selection : null;
@@ -467,6 +476,7 @@ function RecordedValueChanges({ data, selection, onSelect, checkpointTimestamp }
     {usingCheckpoint && <p className="position-note">The saved point is a date, not a frozen value.
       Later evidence effective at that time can change the current replay; compare any retained earlier report.</p>}
     {!usingCheckpoint && <p className="position-note">Selecting an earlier value does not save it as your comparison point.</p>}
+    {checkpointControl}
     {shownCandidates.length > 0 && !data.recorded_corrections.length && <label className="value-change-select">
       Earlier recorded valuation
       <select value={start?.timestamp ?? selected?.timestamp ?? (checkpointTimestamp ? "" : shownCandidates[shownCandidates.length - 1].timestamp)}
@@ -501,7 +511,10 @@ function RecordedValueChanges({ data, selection, onSelect, checkpointTimestamp }
         <p>Records effective after the earlier valuation and through the later valuation, inclusive. Same-time records are not shown in journal order.</p>
         {records.length === 0 ? <p>No activity in these categories is recorded for these dates; that does not prove none occurred.</p>
           : <ul>{records.slice(0, 100).map(item => <li key={item.id}>
-            {item.description} · effective {item.timestamp}; available {item.available_at}. {item.evidence}
+            {item.description} · effective {timestamp(item.timestamp)}
+            <details><summary>Source details</summary>
+              <p>Effective {item.timestamp}; available {item.available_at}. {item.evidence}</p>
+            </details>
           </li>)}</ul>}
         {records.length > 100 && <p>Only the first 100 records are listed here.</p>}
         <NavLink to="/investment?view=history#investment-records">View record history</NavLink>
@@ -605,6 +618,7 @@ function InvestmentGrowthHistory({ history }: { history: OpeningSnapshot["valuat
   const y = (value: string) =>
     top + new Decimal(maximum.minus(value)).div(range).toNumber() * (bottom - top);
   const returnKnown = chartHistory.filter(point => point.complete && point.twr_pct !== null);
+  const gapPoints = chartHistory.filter(point => !point.complete || point.twr_pct === null);
   const returnValues = returnKnown.map(point => new ChartDecimal(point.twr_pct!));
   const returnLow = returnValues.length
     ? returnValues.slice(1).reduce((value, candidate) => ChartDecimal.min(value, candidate), returnValues[0])
@@ -651,6 +665,16 @@ function InvestmentGrowthHistory({ history }: { history: OpeningSnapshot["valuat
     {history.length === 0
       ? <p>No valuation-relevant events are recorded yet.</p>
       : <>
+        <p className="position-note">Charts show the latest {chartHistory.length} of {history.length} recorded times;
+          the detailed table shows the latest {latest.length}.</p>
+        {gapPoints.length > 0 && <details className="help-disclosure">
+          <summary>Incomplete values or unavailable returns ({gapPoints.length})</summary>
+          <ul>{gapPoints.map(point => <li key={point.timestamp}>
+            {point.timestamp}: {!point.complete
+              ? `Incomplete value: ${point.gap_reason ?? "Reason unavailable."}`
+              : point.gap_reason ?? "Return unavailable."}
+          </li>)}</ul>
+        </details>}
         {chartKnown.length > 0 ? <figure className="history-chart">
           <figcaption>Recorded value and capital added <span>{chartKnown.length} complete of {chartHistory.length} recent record times</span></figcaption>
           <p className="position-note">Capital added means the starting value plus net deposits, withdrawals and included-account additions; it excludes recorded gains or losses.</p>
@@ -728,7 +752,7 @@ function InvestmentGrowthHistory({ history }: { history: OpeningSnapshot["valuat
           <div className="investment-chart-legend"><span><i className="investment-legend-value" />Recorded return</span><span><i className="investment-legend-gap" />Return unavailable</span></div>
         </figure> : <p>No time-weighted return is available in the recent history.</p>}
         <details className="help-disclosure"><summary>Detailed history and calculation notes</summary>
-        <p className="position-note">The chart shows the latest {chartHistory.length} of {history.length} event clocks; the table shows the latest {latest.length}. Source-availability times and gaps are retained.
+        <p className="position-note">Source-availability times and gaps are retained.
           Percentages are rounded for display and points near a gap may be masked. Exact UTC times are in the table.</p>
         <p className="position-note">Return since previous clock compares consecutive recorded time-weighted returns, not calendar periods or benchmarks. It is unavailable when either clock lacks a return or the starting unit value is zero; no gap is bridged.</p>
         <div className="table-scroll" tabIndex={0} aria-label="Recorded growth history">
@@ -2233,6 +2257,21 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
     pounds(data.net_contributions_gbp),
     pounds(data.since_baseline_gain_gbp),
   ] : [];
+  const checkpointControl = data && <section className="review-checkpoint" aria-label="Review continuity">
+    <h3>Saved comparison point</h3>
+    <p className="position-note">This saves the complete portfolio value's date and journal revision in this browser only.
+      It replaces the previous comparison point; it does not mark accounts checked or verify their balances.
+      The saved point is a date, not a frozen value; later evidence can change its replay.</p>
+    {checkpoint && <p>Saved {timestamp(checkpoint.savedAt)} at journal revision {checkpoint.journalRevision}.
+      {" "}The saved comparison point is the complete recorded value dated {timestamp(checkpoint.valuationTimestamp)}.
+      {checkpoint.journalRevision !== data.revision && " Journal records have changed since that checkpoint."}</p>}
+    {!checkpoint && !comparisonError && <p>No comparison point is saved in this browser yet.</p>}
+    <button type="button" disabled={data.source_mode !== "recorded" || !data.complete || !data.as_of ||
+      Boolean(comparisonError) || checkpointSaving}
+      onClick={() => void saveCheckpointManually()}>Save this value for the next comparison</button>
+    {checkpointSaving && <p role="status">Saving this comparison point.</p>}
+    {(!data.complete || !data.as_of) && <p role="status">A comparison point is unavailable until a complete recorded value exists.</p>}
+  </section>;
   return <article className="investment-view">
     <div className="record-toolbar">
       {data?.source_mode === "recorded" && <NavLink className="record-action secondary-record-action" to="/investment/record">Add a record</NavLink>}
@@ -2296,49 +2335,44 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
           </div>
         </>}
     {data && <div hidden={activeView !== "history"}>
+          <nav className="history-navigation" aria-label="History sections">
+            <NavLink to="/investment?view=history#history-changes">What changed?</NavLink>
+            <NavLink to="/investment?view=history#history-performance">Performance</NavLink>
+            <NavLink to="/investment?view=history#history-records">Records and evidence</NavLink>
+          </nav>
+          <section id="history-changes" className="history-section" aria-label="What changed">
+          {comparisonError
+            ? <div className="history-group">
+              <p role="status">The value comparison is unavailable while the saved comparison point needs attention.</p>
+              {checkpointControl}
+            </div>
+            : <RecordedValueChanges data={data} selection={valueChangeSelection}
+              onSelect={setValueChangeSelection} checkpointControl={checkpointControl}
+              checkpointTimestamp={checkpoint?.portfolioId === data.portfolio_id
+                ? checkpoint.valuationTimestamp : null} />}
+          </section>
+          <section id="history-performance" className="history-section" aria-label="Performance">
+          <h2>Performance</h2>
           <section className="history-group">
-            <h2>Recorded money and gain</h2>
+            <h3>Recorded money and gain</h3>
             <section className="metrics" aria-label="Recorded contribution and gain">
               <div><span>Net money added</span><strong className={metricValues[1].length <= 12 ? "metric-amount-nowrap" : undefined}>{metricValues[1]}</strong><small>Deposits less withdrawals</small></div>
               <div><span>Gain since tracking began</span><strong className={metricValues[2].length <= 12 ? "metric-amount-nowrap" : undefined}>{metricValues[2]}</strong><small>Net of recorded fees</small></div>
             </section>
             <p className="position-note">Net money added is not investment gain. Missing history is unavailable, not zero.</p>
+            <p className="position-note">Performance starting date: {timestamp(data.baseline_as_of, "Unavailable")}.
+              {" "}Gain is a recorded GBP amount; return below is a flow-adjusted percentage.
+              Lifetime gain and prior cost basis are unavailable.</p>
             <details className="help-disclosure"><summary>About these figures and dates</summary>
               <p>Net money added is deposits less withdrawals; transfers between tracked accounts do not count. It is not investment gain.</p>
               <p>Gain since tracking began subtracts recorded net flows and newly included account value from the value change. It reflects only activity and charges entered in the journal.</p>
               <p>Percentage return is separate and needs complete evidence at relevant dates. Missing history is unavailable, not zero.</p>
             </details>
           </section>
-          {comparisonError
-            ? <p role="status">The value comparison is unavailable while the saved comparison point needs attention.</p>
-            : <RecordedValueChanges data={data} selection={valueChangeSelection}
-              onSelect={setValueChangeSelection}
-              checkpointTimestamp={checkpoint?.portfolioId === data.portfolio_id
-                ? checkpoint.valuationTimestamp : null} />}
-          <section className="history-group review-checkpoint" aria-label="Review continuity">
-            <h2>Save a value for next time</h2>
-            <p className="position-note">This saves the complete portfolio value's date and journal revision in this browser only.
-              It replaces the previous comparison point; it does not mark accounts checked or verify their balances.</p>
-            {checkpoint && <p>Saved {timestamp(checkpoint.savedAt)} at journal revision {checkpoint.journalRevision}.
-              {" "}The saved comparison point is the complete recorded value dated {timestamp(checkpoint.valuationTimestamp)}.
-              {checkpoint.journalRevision !== data.revision && " Journal records have changed since that checkpoint."}</p>}
-            {!checkpoint && !comparisonError && <p>No comparison point is saved in this browser yet.</p>}
-            <button type="button" disabled={data.source_mode !== "recorded" || !data.complete || !data.as_of ||
-              Boolean(comparisonError) || checkpointSaving}
-              onClick={() => void saveCheckpointManually()}>Save this value for the next comparison</button>
-            {checkpointSaving && <p role="status">Saving this comparison point.</p>}
-            {(!data.complete || !data.as_of) && <p role="status">A comparison point is unavailable until a complete recorded value exists.</p>}
-          </section>
-          <details className="investment-detail">
-            <summary>Accounts and recorded holdings</summary>
-            <AccountAndHoldingsSummary data={data} now={now} />
-          </details>
-          <details className="investment-detail">
-            <summary>Recent recorded activity</summary>
-            <RecentActivity data={data} />
-          </details>
           <section className="history-group">
-            <h2>Performance summary</h2>
+            <h3>Performance summary</h3>
+            <p className="position-note">Starting value date: {timestamp(data.baseline_as_of, "Unavailable")}.
+              {" "}Return is a flow-adjusted percentage, not the GBP gain above.</p>
             <dl className="health-facts">
               <div><dt>Return since tracking began</dt><dd>{percent(data.twr_pct)}</dd></div>
               <div><dt>Largest recorded fall</dt><dd>{percent(data.max_drawdown_pct)}</dd></div>
@@ -2352,6 +2386,17 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
           <details className="investment-detail" id="investment-performance">
             <summary>Detailed growth history</summary>
             <InvestmentGrowthHistory history={data.valuation_history} />
+          </details>
+          </section>
+          <section id="history-records" className="history-section" aria-label="Records and evidence">
+          <h2>Records and evidence</h2>
+          <details className="investment-detail">
+            <summary>{data.source_mode === "recorded" ? "Investments held" : "Accounts and recorded holdings"}</summary>
+            <AccountAndHoldingsSummary data={data} now={now} />
+          </details>
+          <details className="investment-detail">
+            <summary>Recent recorded activity</summary>
+            <RecentActivity data={data} />
           </details>
           <details className="investment-detail" id="investment-roles">
             <summary>Optional fund labels</summary>
@@ -2381,6 +2426,7 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
             </details>)}
             {data.role_assignments.length > 0 && <details className="investment-detail">
               <summary>Role attribution history ({data.role_assignments.length})</summary>
+              <p className="position-note">Showing the latest {Math.min(data.role_assignments.length, 100)} of {data.role_assignments.length} entries in original order.</p>
               <div className="table-scroll" tabIndex={0} aria-label="Role attribution history">
               <table><thead><tr><th>Attribution clock</th><th>Role</th><th>Account</th><th>Asset</th><th>Amount / quantity</th><th>Evidence</th></tr></thead>
                 <tbody>{data.role_assignments.slice(-100).map(item => <tr key={item.id}>
@@ -2393,6 +2439,8 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
           </details>
           <details className="investment-detail" id="investment-records">
             <summary>Journal records</summary>
+          <p className="position-note">Fees and income, contributions and withdrawals, transfers,
+            historical corrections, and account and product changes appear here when recorded.</p>
           <section className="history-group" aria-label="Recorded fees and income">
             <h2>Recorded fees and income</h2>
             <p className="position-note">The total includes explicitly recorded trade fees and account/platform charges, including any before the baseline. It is not an all-in cost total: fund charges inside prices, tax, FX and other costs may be missing; spread or slippage are not separately measured.</p>
@@ -2404,7 +2452,7 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
             </dl>
             {data.recorded_fee_events.length > 0 && <>
               <h3>Recorded fill events</h3>
-              <p className="position-note">Showing the latest {Math.min(data.recorded_fee_events.length, 100)} journal entries in original order.</p>
+              <p className="position-note">Showing the latest {Math.min(data.recorded_fee_events.length, 100)} of {data.recorded_fee_events.length} journal entries in original order.</p>
               <div className="table-scroll" tabIndex={0} aria-label="Recorded fill fee history">
                 <table>
                   <thead><tr><th>Effective at (UTC)</th><th>Side</th><th>Role</th><th>Account</th><th>Product</th><th>Quantity</th><th>Price</th><th>Fee</th><th>Available at</th><th>Evidence</th></tr></thead>
@@ -2419,7 +2467,7 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
             </>}
             {data.recorded_account_fees.length > 0 && <>
               <h3>Recorded account and platform charges</h3>
-              <p className="position-note">Showing the latest {Math.min(data.recorded_account_fees.length, 100)} journal entries in original order.</p>
+              <p className="position-note">Showing the latest {Math.min(data.recorded_account_fees.length, 100)} of {data.recorded_account_fees.length} journal entries in original order.</p>
               <div className="table-scroll" tabIndex={0} aria-label="Recorded account charge history">
                 <table>
                   <thead><tr><th>Effective at (UTC)</th><th>Role</th><th>Account</th><th>Amount</th><th>Available at</th><th>Evidence</th></tr></thead>
@@ -2432,7 +2480,7 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
             </>}
             {data.recorded_income_events.length > 0 && <>
               <h3>Recorded income events</h3>
-              <p className="position-note">Showing the latest {Math.min(data.recorded_income_events.length, 100)} journal entries in original order.</p>
+              <p className="position-note">Showing the latest {Math.min(data.recorded_income_events.length, 100)} of {data.recorded_income_events.length} journal entries in original order.</p>
               <div className="table-scroll" tabIndex={0} aria-label="Recorded income history">
                 <table>
                   <thead><tr><th>Effective at (UTC)</th><th>Type</th><th>Role</th><th>Account</th><th>Product</th><th>Amount</th><th>Available at</th><th>Evidence</th><th>Role allocation evidence</th></tr></thead>
@@ -2470,6 +2518,7 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
             <section className="history-group" id="investment-corrections" aria-label="Evidence-backed corrections">
               <h2>Historical corrections</h2>
               <p className="position-note">Corrections append new evidence and replay downstream accounting. A correction is refused if the revised event breaks later accounting. Any historical correction makes performance unavailable; the system never creates a replacement baseline automatically.</p>
+              <p className="position-note">Showing the latest {Math.min(data.recorded_corrections.length, 100)} of {data.recorded_corrections.length} corrections in original order.</p>
               <div className="table-scroll" tabIndex={0} aria-label="Investment correction history">
                 <table>                <thead><tr><th>Correction recorded at (UTC)</th><th>Record type / account</th><th>Role</th><th>Original amount</th><th>Replacement amount</th><th>Evidence available at</th><th>Reason and evidence</th><th>Role allocation evidence</th></tr></thead>
                   <tbody>{data.recorded_corrections.slice(-100).map(item =>
@@ -2487,6 +2536,7 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
               <h2>Account and product history</h2>
               <p className="position-note">Names can change, while account/product identities and financial semantics remain fixed. Retired entries remain visible. Funded account scope additions are unitization-neutral and are not external contributions.</p>
               <p className="position-note">Recorded scope additions: {pounds(data.recorded_scope_additions_gbp)}</p>
+              <p className="position-note">Showing the latest {Math.min(data.recorded_profile_changes.length, 100)} of {data.recorded_profile_changes.length} account and product changes in original order.</p>
               <ul>{data.recorded_profile_changes.slice(-100).map(item =>
                 <li key={item.id}>{label(item.action)} · {label(item.target)} {item.name
                   ? `${item.name} (${item.entity_id})`
@@ -2494,10 +2544,11 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
                     : productReference(data, item.entity_id)}
                   at {timestamp(item.timestamp)}; available at {timestamp(item.available_at)}. {item.evidence}</li>)}</ul>
               {data.recorded_scope_additions.length > 0 &&
+                <><p className="position-note">Showing the latest {Math.min(data.recorded_scope_additions.length, 100)} of {data.recorded_scope_additions.length} scope additions in original order.</p>
                 <ul aria-label="Unitization-neutral scope additions">
                   {data.recorded_scope_additions.slice(-100).map(item =>
                     <li key={item.id}>{accountReference(data, item.account_id)}: {pounds(item.amount_gbp)} at {timestamp(item.timestamp)}; {item.evidence}</li>)}
-                </ul>}
+                </ul></>}
             </section>}
           </details>
           <details className="investment-detail" id="investment-accounts">
@@ -2536,6 +2587,7 @@ export function InvestmentView({ now, valueChangeSelection, setValueChangeSelect
               })}</dl>
             </section>}
           </details>
+          </section>
         </div>}
     {(toolsVisited || activeView === "tools") && <div hidden={activeView !== "tools"}>
       <p className="position-note">Optional tools are separate from your portfolio records. Opening this page does not collect provider data or start a backup.</p>

@@ -1753,13 +1753,14 @@ test("next steps reflect incomplete evidence and historical differences without 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("button", { name: "Refresh investment" }).click();
   await expect(steps).not.toContainText("A complete total is unavailable");
-  const performanceNote = page.getByRole("region", { name: "Historical performance note" });
   await expect(performanceNote).toContainText("Some historical performance figures are unavailable");
   await expect(page.getByRole("region", { name: "Historical performance limitations" }))
     .toHaveCount(0);
   await expect(steps).not.toContainText("Backup verified");
   await performanceNote.getByRole("link", { name: "Why performance history may be incomplete" }).click();
-  await expect(page.locator("#investment-performance")).toHaveAttribute("open", "");
+  await expect(page.locator("#history-performance")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Historical performance limitations" }))
+    .toContainText("Some performance figures are unavailable");
   expect(mutations).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.getByRole("navigation", { name: "Settings and help navigation" })
@@ -2198,6 +2199,11 @@ test("opening records show since-baseline value without inventing lifetime gain"
   await expect(metricHelp).toContainText("Percentage return is separate and needs complete evidence");
   await page.locator("#investment-performance > summary").click();
   await expect(page.getByRole("heading", { name: "Recorded growth history" })).toBeVisible();
+  await expect(page.locator("#investment-performance")).toContainText("Charts show the latest");
+  const gaps = page.locator("#investment-performance").getByText(/Incomplete values or unavailable returns/);
+  await gaps.click();
+  await expect(gaps.locator("..")).toContainText("Incomplete synthetic valuation.");
+  await gaps.click();
   await expect(page.getByText("These are recorded values, not live prices. Lines join recorded points; missing information stays as a gap.")).toBeVisible();
   const returnChart = page.getByRole("img", { name: "Time-weighted return since baseline; unavailable returns are gaps" });
   await expect(returnChart).toBeVisible();
@@ -2396,7 +2402,7 @@ test("opening records show since-baseline value without inventing lifetime gain"
   report.holdings[0] = { ...holding, value_gbp: null, mark_at: null, mark_available_at: null };
   await page.getByRole("button", { name: "Refresh investment" }).click();
   await expect(page.getByRole("region", { name: "Valuation evidence" })).toContainText("Incomplete; full total unavailable.");
-  await page.getByText("Accounts and recorded holdings", { exact: true }).click();
+  await page.getByText("Investments held", { exact: true }).click();
   await expect(page.getByLabel("Recorded investment holdings", { exact: true })).toContainText("Unavailable");
   const priceDates = page.locator(".portfolio-summary details").filter({
     has: page.getByText("Price dates and source availability", { exact: true }),
